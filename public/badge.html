@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Notifications</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+           align-items: center; justify-content: center; background: #f4f5f7;
+           font-family: system-ui, sans-serif; }
+    #bell { position: relative; width: 110px; height: 110px; border: 0; border-radius: 50%;
+            background: #fff; font-size: 56px; cursor: pointer;
+            box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+    #badge { position: absolute; top: 6px; right: 0; min-width: 30px; padding: 0 7px;
+             box-sizing: border-box; border-radius: 15px; background: #e0245e; color: #fff;
+             font: bold 15px/30px system-ui, sans-serif; }
+    #badge[hidden] { display: none; }
+    #status { color: #666; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <button id="bell" title="Mark all as read">🔔<span id="badge" hidden></span></button>
+  <p id="status">Logging in...</p>
+
+  <script>
+    const identifier = JSON.stringify({ channel: "NotificationsChannel" });
+    const bell = document.getElementById("bell");
+    const badge = document.getElementById("badge");
+    const status = document.getElementById("status");
+    let token;
+
+    async function connect() {
+      const res = await fetch("/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "owner@example.com", password: "secret123" })
+      });
+      if (!res.ok) { status.textContent = "Login failed: " + res.status; return; }
+      token = (await res.json()).token;
+
+      const ws = new WebSocket(`ws://${location.host}/cable?token=${token}`);
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.type === "welcome") {
+          ws.send(JSON.stringify({ command: "subscribe", identifier }));
+        } else if (data.type === "confirm_subscription") {
+          status.textContent = "Connected";
+        } else if (data.message?.unread_count !== undefined) {
+          const count = data.message.unread_count;
+          badge.textContent = count > 99 ? "99+" : count;
+          badge.hidden = count === 0;
+        }
+      };
+
+      ws.onclose = () => {
+        status.textContent = "Reconnecting...";
+        setTimeout(connect, 3000);
+      };
+    }
+
+    bell.onclick = () => fetch("/notifications/read_all", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+
+    connect();
+  </script>
+</body>
+</html>
