@@ -51,3 +51,5 @@ end
 
 gem "jwt", ">= 3.5"
 gem "bcrypt", ">= 3.1"
+
+gem "rspec-rails", ">= 8.1", groups: [:development, :test]
